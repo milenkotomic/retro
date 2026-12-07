@@ -67,13 +67,16 @@ Or "review my week", "how did my week go", "repaso de la semana".
 The page has: observations that connect the sources, next week's calendar and
 heads-ups, last week's calendar, commits and merged PRs per repo, Claude Code
 active time per project with a friction table (sessions worth a
-`session-retro`), and money: spending per category against the 4-week
+`session-retro`), the films and episodes you watched per day (from
+WatchJournal, if its MCP server is
+connected), and money: spending per category against the 4-week
 average, budget pace for the month (spent against what was available, with a
 marker for how much of the month is gone), and age of money.
 
 `skills/week-review/scripts/week.py` does the counting so numbers never pass
 through the model; the agent collects the calendar through the Google
-Calendar connector and writes the observations. Data and snapshots live in
+Calendar connector and the watch diary through the WatchJournal MCP server,
+and writes the observations. Data and snapshots live in
 `~/.claude/retro/weekly/<week>/`; the config is
 `~/.claude/retro/week-review.json`:
 

@@ -13,8 +13,9 @@ W is an ISO week (2026-W45) or any date inside the week (2026-11-04). Default:
 the last completed week (the Monday to Sunday before today's week).
 
 Data lives in ~/.claude/retro/weekly/<YYYY-Www>/ (RETRO_HOME overrides
-~/.claude/retro). Calendar data (calendar.json) and the written notes
-(notes.json) come from the agent; their shapes are in the SKILL.md. Config is
+~/.claude/retro). Calendar data (calendar.json), the watch diary (watch.json)
+and the written notes (notes.json) come from the agent; their shapes are in
+the SKILL.md. Config is
 ~/.claude/retro/week-review.json, created with defaults on first run.
 
 YNAB is read straight from the API so the numbers never pass through the
@@ -447,11 +448,77 @@ def cal_events(cal, key):
     return sorted(out, key=lambda e: e["start"])
 
 
+# ---------------------------------------------------------------- watched
+
+def stars(rating):
+    """WatchJournal rates in half stars, 1 to 10."""
+    return f"{rating / 2:g} ⭐" if isinstance(rating, (int, float)) and rating else ""
+
+
+def episode_span(labels):
+    """Merge diary labels into runs: ["S06 E10 to E11", "S06 E12"] -> "S06 E10 to E12".
+
+    A gap stays visible ("S06 E10 to E11, E14"). Labels in another shape are joined as they are.
+    """
+    seasons = collections.defaultdict(set)
+    for label in labels:
+        m = re.fullmatch(r"S(\d+) E(\d+)(?: to E(\d+))?", label)
+        if not m or int(m.group(3) or m.group(2)) - int(m.group(2)) not in range(500):
+            return "; ".join(labels)
+        seasons[int(m.group(1))].update(range(int(m.group(2)), int(m.group(3) or m.group(2)) + 1))
+    out = []
+    for season, eps in sorted(seasons.items()):
+        runs = []
+        for e in sorted(eps):
+            if runs and e == runs[-1][1] + 1:
+                runs[-1][1] = e
+            else:
+                runs.append([e, e])
+        out.append(f"S{season:02d} " + ", ".join(f"E{a:02d}" if a == b else f"E{a:02d} to E{b:02d}" for a, b in runs))
+    return "; ".join(out)
+
+
+def watch_stats(watch, week):
+    """The week's films and series from a WatchJournal diary. Days outside the week are dropped."""
+    films, series, days = [], {}, collections.defaultdict(list)
+    for day in sorted((watch or {}).get("diary", []) or [], key=lambda x: str(x.get("date", ""))):
+        d = str(day.get("date", ""))[:10]
+        if not week["start"] <= d <= week["end"]:
+            continue
+        for r in day.get("rows", []) or []:
+            name = one_line(str(r.get("titleName", "")), 80) or "(untitled)"
+            row = {"day": d, "name": name, "rewatch": bool(r.get("rewatch")), "cinema": bool(r.get("inCinema")),
+                   "liked": bool(r.get("liked")), "stars": stars(r.get("rating"))}
+            if r.get("kind") == "tv":
+                n = r.get("episodes")
+                row.update(tv=True, episodes=n if isinstance(n, int) and n > 0 else 1,
+                           label=one_line(str(r.get("label", "")), 30))
+                s = series.setdefault(name, {"name": name, "episodes": 0, "labels": [], "days": set()})
+                s["episodes"] += row["episodes"]
+                s["days"].add(d)
+                if row["label"]:
+                    s["labels"].append(row["label"])
+            else:
+                row["tv"] = False
+                films.append(row)
+            days[d].append(row)
+    films.sort(key=lambda r: r["day"])
+    for s in series.values():
+        s["span"] = episode_span(s["labels"])
+    return {"films": films, "series": sorted(series.values(), key=lambda s: -s["episodes"]),
+            "episodes": sum(s["episodes"] for s in series.values()), "days": dict(days)}
+
+
+def film_tags(r):
+    return [t for t in (r["stars"], "rewatch" if r["rewatch"] else "", "cinema" if r["cinema"] else "",
+                        "liked" if r["liked"] else "") if t]
+
+
 # ---------------------------------------------------------------- summary
 
 def gather(week):
     d = week["dir"]
-    return {n: read(d, f"{n}.json") for n in ("sessions", "github", "ynab", "calendar", "notes")}, \
+    return {n: read(d, f"{n}.json") for n in ("sessions", "github", "ynab", "calendar", "watch", "notes")}, \
         read(Path(WEEKS / week["prev_id"]), "ynab.json")
 
 
@@ -476,6 +543,19 @@ def cmd_summary(week, _cfg):
             print(f"  {e['start'][:16]} {e.get('summary', '')}")
     else:
         print("\nCalendar: not collected")
+    if data["watch"]:
+        w = watch_stats(data["watch"], week)
+        fl = w["films"]
+        print(f"\nWatched: {len(fl)} films ({sum(r['rewatch'] for r in fl)} rewatches, {sum(r['cinema'] for r in fl)} in a cinema), "
+              f"{w['episodes']} episodes of {len(w['series'])} series, on {len(w['days'])} of 7 days; per day " +
+              (", ".join(f"{d[5:]} {sum(not r['tv'] for r in rs)} films {sum(r['episodes'] for r in rs if r['tv'])} ep"
+                         for d, rs in sorted(w["days"].items())) or "nothing"))
+        for r in fl:
+            print(f"  film {r['day'][5:]} {r['name']}" + (f" ({', '.join(film_tags(r))})" if film_tags(r) else ""))
+        for s in w["series"]:
+            print(f"  series {s['name']}: {s['episodes']} episodes on {len(s['days'])} days ({s['span']})")
+    else:
+        print("\nWatched: not collected")
     gh_ = data["github"]
     if gh_:
         print(f"\nGitHub ({gh_['owner']}): " + ", ".join(f"{r} {len(c)}" for r, c in gh_["commits"].items()) or "no commits")
@@ -560,12 +640,14 @@ td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; white-space:no
 .day { border:1px solid var(--wire); border-radius:8px; padding:8px; min-height:90px; font-size:13px; }
 .day .h { font:600 11px "JetBrains Mono", monospace; color:var(--ink-3); }
 .day.hol { background:var(--paper-2); }
+.days.watch { grid-template-columns:repeat(12, 1fr); }
+.days.watch .day { grid-column:span 3; } .days.watch .day:nth-child(n+5) { grid-column:span 4; }
 .day div.e { margin-top:4px; overflow-wrap:anywhere; }
 a { color:var(--cobalt); text-decoration:none; } a:hover { text-decoration:underline; }
 @media (prefers-color-scheme: dark) { a { color:var(--azure); } }
 details summary { cursor:pointer; color:var(--ink-3); font-size:14px; margin-top:8px; }
 .muted { color:var(--ink-3); }
-@media (max-width:700px) { .days { grid-template-columns:1fr; } .day { min-height:0; } }
+@media (max-width:700px) { .days, .days.watch { grid-template-columns:1fr; } .day { min-height:0; } .days.watch .day:nth-child(n) { grid-column:auto; } }
 """
 
 E = html.escape
@@ -755,6 +837,30 @@ def section_calendar(cal, week):
             f'<h3>Last week</h3>{calendar_days(ev, cal.get("holidays"), week["start"])}</section>')
 
 
+def section_watch(watch, week):
+    w = watch_stats(watch, week)
+    fl = w["films"]
+    extra = ", ".join(t for t in (f'{sum(r["rewatch"] for r in fl)} rewatches' if any(r["rewatch"] for r in fl) else "",
+                                  f'{sum(r["cinema"] for r in fl)} in a cinema' if any(r["cinema"] for r in fl) else "") if t)
+    tiles = "".join([tile("Films", len(fl), extra),
+                     tile("Episodes", w["episodes"], f'{len(w["series"])} series'),
+                     tile("Days with a watch", len(w["days"]), ", ".join(DOW[dt.date.fromisoformat(d).weekday()] for d in sorted(w["days"])))])
+    cells = []
+    for i in range(7):
+        d = (dt.date.fromisoformat(week["start"]) + dt.timedelta(days=i)).isoformat()
+        body = "".join(
+            f'<div class="e"><span class="badge">{"tv" if r["tv"] else "film"}</span> {E(r["name"])} '
+            f'<span class="mono muted">{E(r["label"] if r["tv"] else " ".join(film_tags(r)))}</span></div>'
+            for r in w["days"].get(d, []))
+        cells.append(f'<div class="day"><div class="h">{DOW[i]} {d[8:]}</div>{body or "<div class=e muted>nothing</div>"}</div>')
+    top = max([s["episodes"] for s in w["series"]] + [1])
+    ser = "".join(f'<tr><td>{E(s["name"])}</td><td class="mono muted">{E(s["span"])}</td><td class="n">{s["episodes"]}</td>'
+                  f'<td style="width:30%">{bar(s["episodes"] / top)}</td></tr>' for s in w["series"])
+    return (f'<section class="card"><h2>Watched</h2><div class="tiles">{tiles}</div><div class="days watch">{"".join(cells)}</div>'
+            + (f'<h3>Series</h3><table><tr><th>Series</th><th>Episodes seen</th><th class="n">Count</th><th></th></tr>{ser}</table>' if ser else "")
+            + '<p class="muted">From WatchJournal. Ratings are stars out of 5.</p></section>')
+
+
 def section_next(cal, notes, week):
     nx = cal_events(cal or {}, "next")
     items = "".join(f"<li>{E(n)}</li>" for n in (notes or {}).get("next_week", []))
@@ -787,6 +893,10 @@ def cmd_render(week, _cfg, open_page=True):
         parts.append(section_ynab(data["ynab"], prev_ynab))
     else:
         missing.append("ynab")
+    if data["watch"]:
+        parts.append(section_watch(data["watch"], week))
+    else:
+        missing.append("watchjournal")
     if missing:
         parts.append(f'<p class="muted">Not collected: {", ".join(missing)}.</p>')
     page = (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
