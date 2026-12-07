@@ -455,17 +455,32 @@ def stars(rating):
     return f"{rating / 2:g} ⭐" if isinstance(rating, (int, float)) and rating else ""
 
 
-def episode_span(labels):
-    """Merge diary labels into runs: ["S06 E10 to E11", "S06 E12"] -> "S06 E10 to E12".
+def episode_span(rows):
+    """Merge diary rows, (label, episode count) pairs, into runs per season.
 
-    A gap stays visible ("S06 E10 to E11, E14"). Labels in another shape are joined as they are.
+    [("S06 E10 to E11", 2), ("S06 E12", 1)] -> "S06 E10 to E12". A gap stays visible
+    ("S06 E10 to E11, E14"). A label that crosses into the next season ("S05 E22 to S06 E01")
+    is split using its episode count, since the diary does not say where the season ends.
+    Labels in another shape are joined as they are.
     """
+    plain = "; ".join(label for label, _ in rows)
     seasons = collections.defaultdict(set)
-    for label in labels:
-        m = re.fullmatch(r"S(\d+) E(\d+)(?: to E(\d+))?", label)
-        if not m or int(m.group(3) or m.group(2)) - int(m.group(2)) not in range(500):
-            return "; ".join(labels)
-        seasons[int(m.group(1))].update(range(int(m.group(2)), int(m.group(3) or m.group(2)) + 1))
+    for label, count in rows:
+        m = re.fullmatch(r"S(\d+) E(\d+)(?: to (?:S(\d+) )?E(\d+))?", label)
+        if not m:
+            return plain
+        s1, e1 = int(m.group(1)), int(m.group(2))
+        s2, e2 = int(m.group(3) or s1), int(m.group(4) or e1)
+        if s2 == s1:
+            if not 0 <= e2 - e1 < 500:
+                return plain
+            seasons[s1].update(range(e1, e2 + 1))
+        elif s2 == s1 + 1 and 0 < e2 < 500:
+            before = count - e2 if isinstance(count, int) and e2 < count < 500 else 1
+            seasons[s1].update(range(e1, e1 + before))
+            seasons[s2].update(range(1, e2 + 1))
+        else:
+            return plain
     out = []
     for season, eps in sorted(seasons.items()):
         runs = []
@@ -474,7 +489,7 @@ def episode_span(labels):
                 runs[-1][1] = e
             else:
                 runs.append([e, e])
-        out.append(f"S{season:02d} " + ", ".join(f"E{a:02d}" if a == b else f"E{a:02d} to E{b:02d}" for a, b in runs))
+        out.append(f"S{season:02d} " + ", ".join(f"E{x:02d}" if x == y else f"E{x:02d} to E{y:02d}" for x, y in runs))
     return "; ".join(out)
 
 
@@ -497,7 +512,7 @@ def watch_stats(watch, week):
                 s["episodes"] += row["episodes"]
                 s["days"].add(d)
                 if row["label"]:
-                    s["labels"].append(row["label"])
+                    s["labels"].append((row["label"], row["episodes"]))
             else:
                 row["tv"] = False
                 films.append(row)
