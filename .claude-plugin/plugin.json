@@ -19,6 +19,6 @@
     "ynab"
   ],
   "experimental": {
-    "evals": "skills/session-retro/evals"
+    "evals": "evals"
   }
 }

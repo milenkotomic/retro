@@ -136,12 +136,37 @@ method per machine, not both.
 skills/session-retro/
   SKILL.md             the skill: steps, categories, report shape, rules
   scripts/digest.py    transcript to evidence sheet; Python 3 stdlib only
-  evals/               test cases with a synthetic transcript
 skills/week-review/
   SKILL.md             the skill: collect, summarize, write notes, render
   scripts/week.py      collectors, summary and HTML renderer; Python 3 stdlib only
 install.sh             symlink install for developing the skills
 .claude-plugin/        plugin.json
+evals/                 session-retro case with a synthetic transcript
+evals-live/            week-review case, run by hand
+```
+
+## Evals
+
+`evals/` holds the cases for `claude plugin eval`: one folder per case with the
+prompt, a `setup.sh` where the case needs files, and one grader per assertion.
+
+```
+claude plugin eval . --scaffold --allow-tools Bash Write Edit
+```
+
+`--scaffold` runs each case's `setup.sh`, which prepares the run's working
+directory. Add `--runs 1 --ablation none` for a quick pass (the default is three
+runs per case plus a run without the plugin).
+
+The week-review case in `evals-live/` needs live sources that the eval harness does not load (it starts only
+this plugin, not your own MCP servers or logins). Run its prompt by hand with
+`claude --plugin-dir .` and read the graders as a checklist.
+It needs `~/.claude/retro/week-review.json` with `savings_confirmed: true`.
+For example:
+
+```
+claude -p "review my week" --plugin-dir . --output-format stream-json --verbose \
+  --allowedTools "Bash(python3 *week.py *) Read Write Skill mcp__claude_ai_Google_Calendar__list_calendars mcp__claude_ai_Google_Calendar__list_events mcp__watchjournal__get_month"
 ```
 
 ## Credits

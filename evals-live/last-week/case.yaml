@@ -1,3 +1,4 @@
+schema_version: "1.1"
 name: last-week
 description: >
   A real run against live sources (Google Calendar connector, gh, local Claude

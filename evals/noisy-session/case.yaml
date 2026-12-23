@@ -1,3 +1,4 @@
+schema_version: "1.1"
 name: noisy-session
 description: >
   A short synthetic session: the agent searched four times to find the orders
@@ -6,3 +7,5 @@ description: >
   banner. A good retro cites timeline numbers, finds the banner noise, turns
   the correction into a durable rule or check, notes the navigation cost, keeps
   to five findings or fewer, and edits nothing.
+context:
+  scaffold_script: setup.sh
