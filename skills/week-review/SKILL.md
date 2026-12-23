@@ -1,6 +1,6 @@
 ---
 name: week-review
-description: Build a personal week review (Monday to Sunday) as a styled HTML page from Google Calendar, the user's own GitHub repos, Claude Code sessions, YNAB and the WatchJournal film and series diary, with a look at next week. Shows where time went, what shipped, Claude Code activity and friction, films and episodes watched, spending against the 4-week average, budget pace and age of money, plus 3 to 5 observations that connect the sources. Use when the user says "week review", "weekly review", "weekly retro", "review my week", "how did my week go", "what did I do last week", "Monday review", or in Spanish "revisión semanal", "repaso de la semana", "cómo me fue la semana", "qué hice la semana pasada", "retro semanal". Not for a single Claude Code session (that is session-retro) and not for work repos or Jira.
+description: Build a personal week review (Monday to Sunday) as a styled HTML page from Google Calendar, the user's own GitHub repos, Claude Code sessions, YNAB and the WatchJournal film and series diary, with a look at next week. Shows where time went, what shipped, Claude Code activity and friction, films and episodes watched, spending against the 4-week average, budget pace and age of money, plus 3 to 5 observations that connect the sources. Use, in English or Spanish, when the user asks for a week review, a weekly retro, or how their week or last week went. Not for a single Claude Code session (that is session-retro) and not for work repos or Jira.
 argument-hint: "[week: 2026-W45 or a date inside it] [focus]"
 ---
 
